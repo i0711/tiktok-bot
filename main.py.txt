@@ -1,0 +1,41 @@
+import telebot
+import requests
+import os
+
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+bot = telebot.TeleBot(BOT_TOKEN)
+
+def download_tiktok(url):
+    try:
+        api = f"https://api.tikmate.app/api/lookup?url={url}"
+        r = requests.get(api).json()
+        video_url = f"https://tikmate.app/download/{r['token']}/{r['id']}.mp4"
+        video = requests.get(video_url)
+        filename = "video.mp4"
+        with open(filename, "wb") as f:
+            f.write(video.content)
+        return filename
+    except:
+        return None
+
+@bot.message_handler(commands=['start'])
+def send_welcome(message):
+    bot.reply_to(message, "👋 أرسل لي رابط فيديو تيك توك وسأرسله لك بدون علامة مائية!")
+
+@bot.message_handler(func=lambda message: True)
+def handle_message(message):
+    url = message.text.strip()
+    if "tiktok.com" in url:
+        bot.reply_to(message, "⏳ جاري تحميل الفيديو، انتظر قليلًا...")
+        video = download_tiktok(url)
+        if video:
+            with open(video, 'rb') as f:
+                bot.send_video(message.chat.id, f)
+            os.remove(video)
+        else:
+            bot.reply_to(message, "❌ لم أستطع تحميل الفيديو، تأكد من الرابط.")
+    else:
+        bot.reply_to(message, "📎 أرسل رابط تيك توك صحيح!")
+
+print("✅ Bot is running...")
+bot.infinity_polling()
