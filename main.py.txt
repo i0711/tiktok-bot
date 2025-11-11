@@ -1,41 +1,51 @@
-import telebot
+from flask import Flask
+from threading import Thread
+from telegram import Update
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes
 import requests
-import os
 
-BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-bot = telebot.TeleBot(BOT_TOKEN)
+# ===== إعداد Flask لتشغيل السيرفر =====
+app = Flask('')
 
-def download_tiktok(url):
-    try:
-        api = f"https://api.tikmate.app/api/lookup?url={url}"
-        r = requests.get(api).json()
-        video_url = f"https://tikmate.app/download/{r['token']}/{r['id']}.mp4"
-        video = requests.get(video_url)
-        filename = "video.mp4"
-        with open(filename, "wb") as f:
-            f.write(video.content)
-        return filename
-    except:
-        return None
+@app.route('/')
+def home():
+    return "✅ Bot is running successfully!"
 
-@bot.message_handler(commands=['start'])
-def send_welcome(message):
-    bot.reply_to(message, "👋 أرسل لي رابط فيديو تيك توك وسأرسله لك بدون علامة مائية!")
+def run():
+    app.run(host="0.0.0.0", port=8080)
 
-@bot.message_handler(func=lambda message: True)
-def handle_message(message):
-    url = message.text.strip()
+def keep_alive():
+    t = Thread(target=run)
+    t.start()
+
+# ===== التوكن =====
+TOKEN = "8563260710:AAHfxY_RngcgC1a48XoDsu5bQc3JoEwHKpY"  # الصق التوكن هنا بين علامتي التنصيص ""
+
+# ===== أوامر البوت =====
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("🎬 أرسل رابط فيديو TikTok لتحميله بدون شعار")
+
+async def download_tiktok(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    url = update.message.text.strip()
     if "tiktok.com" in url:
-        bot.reply_to(message, "⏳ جاري تحميل الفيديو، انتظر قليلًا...")
-        video = download_tiktok(url)
-        if video:
-            with open(video, 'rb') as f:
-                bot.send_video(message.chat.id, f)
-            os.remove(video)
-        else:
-            bot.reply_to(message, "❌ لم أستطع تحميل الفيديو، تأكد من الرابط.")
+        await update.message.reply_text("⏳ جاري التحميل ...")
+        try:
+            api = f"https://www.tikwm.com/api/?url={url}"
+            res = requests.get(api).json()
+            video_url = res["data"]["play"]
+            await update.message.reply_video(video_url)
+        except Exception as e:
+            await update.message.reply_text("❌ حدث خطأ أثناء التحميل.")
     else:
-        bot.reply_to(message, "📎 أرسل رابط تيك توك صحيح!")
+        await update.message.reply_text("⚠️ أرسل فقط رابط TikTok صحيح.")
 
-print("✅ Bot is running...")
-bot.infinity_polling()
+# ===== تشغيل السيرفر والبوت =====
+if __name__ == "__main__":
+    keep_alive()
+    app_telegram = ApplicationBuilder().token(TOKEN).build()
+
+    app_telegram.add_handler(CommandHandler("start", start))
+    app_telegram.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, download_tiktok))
+
+    print("✅ البوت يعمل الآن بدون توقف ...")
+    app_telegram.run_polling()
